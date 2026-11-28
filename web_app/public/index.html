@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>North Pole Operations Engine | MySQL 3FN &amp; ACID Control Center</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-alpine: #08101c;
+      --panel-bg: #101b2d;
+      --panel-border: rgba(148, 163, 184, 0.16);
+    }
+    body {
+      background: radial-gradient(circle at top right, #182946 0%, #08101c 55%, #050a12 100%);
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+    }
+    .glass-card {
+      background: rgba(16, 27, 45, 0.88);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(10px);
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #b91c1c, #dc2626);
+      color: #ffffff;
+      border-color: rgba(248, 113, 113, 0.5);
+      box-shadow: 0 4px 18px rgba(220, 38, 38, 0.28);
+    }
+    .sql-box {
+      font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+      background: #060b14;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0a1220; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <!-- Header -->
+    <header class="glass-card rounded-2xl p-5 mb-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-red-600 to-amber-500 flex items-center justify-center text-2xl shadow-lg shadow-red-900/30">
+          🛷
+        </div>
+        <div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">North Pole Operations Engine</h1>
+            <span class="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30 font-medium">
+              MySQL 8.0 · 3FN · ACID
+            </span>
+          </div>
+          <p class="text-sm text-slate-400 mt-0.5">
+            Centro de Control Logístico, Inventario de Talleres y Despacho Transaccional en Nochebuena
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 flex-wrap">
+        <div id="db-status-pill" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/80 border border-slate-700 text-xs">
+          <span id="db-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="db-status-text" class="text-slate-300">Verificando conexión MySQL...</span>
+        </div>
+        <button id="btn-refresh-all" class="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition">
+          ↻ Actualizar Métricas
+        </button>
+      </div>
+    </header>
+
+    <!-- Banner de error de conexión si MySQL no está configurado aún -->
+    <div id="db-error-banner" class="hidden mb-6 p-4 rounded-xl bg-red-950/70 border border-red-500/40 text-red-200 text-sm">
+      <div class="font-semibold text-red-100 mb-1">⚠ No se pudo conectar con MySQL (`north_pole_db`)</div>
+      <div id="db-error-detail" class="text-xs text-red-300 font-mono"></div>
+      <div class="text-xs text-red-200/80 mt-2">
+        Verifica tu archivo <code>web_app/.env</code> y asegúrate de haber ejecutado <code>sql/01_schema_3fn.sql</code>, <code>sql/02_seed_data.sql</code> y <code>sql/04_realtime_delivery.sql</code>.
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex flex-wrap gap-2 mb-6">
+      <button data-tab="dashboard" class="tab-btn active px-4 py-2.5 rounded-xl border border-slate-700/70 bg-slate-900/60 text-sm font-medium text-slate-300 hover:text-white transition">
+        📊 Dashboard
+      </button>
+      <button data-tab="crud" class="tab-btn px-4 py-2.5 rounded-xl border border-slate-700/70 bg-slate-900/60 text-sm font-medium text-slate-300 hover:text-white transition">
+        🧩 CRUD en Caliente
+      </button>
+      <button data-tab="simulator" class="tab-btn px-4 py-2.5 rounded-xl border border-slate-700/70 bg-slate-900/60 text-sm font-medium text-slate-300 hover:text-white transition">
+        ⚛️ Simulador ACID
+      </button>
+      <button data-tab="emergency" class="tab-btn px-4 py-2.5 rounded-xl border border-slate-700/70 bg-slate-900/60 text-sm font-medium text-slate-300 hover:text-white transition">
+        🚨 Alerta de Emergencia
+      </button>
+      <button data-tab="queries" class="tab-btn px-4 py-2.5 rounded-xl border border-slate-700/70 bg-slate-900/60 text-sm font-medium text-slate-300 hover:text-white transition">
+        📜 Consultas de Santa
+      </button>
+    </nav>
+
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass-card rounded-2xl p-5">
+          <div class="text-xs uppercase tracking-wider text-slate-400">Total Niños Registrados</div>
+          <div id="kpi-ninos" class="text-3xl font-bold text-white mt-2">—</div>
+          <div id="kpi-ninos-sub" class="text-xs text-emerald-400 mt-1">Cargando...</div>
+        </div>
+        <div class="glass-card rounded-2xl p-5">
+          <div class="text-xs uppercase tracking-wider text-slate-400">Regalos en Stock</div>
+          <div id="kpi-stock" class="text-3xl font-bold text-amber-300 mt-2">—</div>
+          <div id="kpi-stock-sub" class="text-xs text-slate-400 mt-1">Cargando...</div>
+        </div>
+        <div class="glass-card rounded-2xl p-5">
+          <div class="text-xs uppercase tracking-wider text-slate-400">Entregas Exitosas</div>
+          <div id="kpi-exitosas" class="text-3xl font-bold text-emerald-400 mt-2">—</div>
+          <div id="kpi-exitosas-sub" class="text-xs text-slate-400 mt-1">En chimenea (COMMIT)</div>
+        </div>
+        <div class="glass-card rounded-2xl p-5">
+          <div class="text-xs uppercase tracking-wider text-slate-400">Entregas Fallidas / Pendientes</div>
+          <div id="kpi-fallidas" class="text-3xl font-bold text-rose-400 mt-2">—</div>
+          <div id="kpi-pendientes-sub" class="text-xs text-slate-400 mt-1">Cargando...</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass-card rounded-2xl p-5">
+          <h2 class="text-base font-semibold text-white mb-4">Estado Logístico en Tiempo Real (`entregas_logistica`)</h2>
+          <div id="estado-bars" class="space-y-3 text-sm"></div>
+        </div>
+        <div class="glass-card rounded-2xl p-5">
+          <h2 class="text-base font-semibold text-white mb-4">Distribución de Carga del Trineo (`CASE WHEN`)</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="text-slate-400 border-b border-slate-700/70">
+                <tr>
+                  <th class="py-2 pr-3">Sector</th>
+                  <th class="py-2 px-3">Paquetes</th>
+                  <th class="py-2 px-3">Peso (kg)</th>
+                  <th class="py-2 pl-3">Clasificación</th>
+                </tr>
+              </thead>
+              <tbody id="sector-table-body" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CRUD EN CALIENTE -->
+    <section id="tab-crud" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Formulario Crear / Editar Niño -->
+        <div class="lg:col-span-4 glass-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 id="nino-form-title" class="text-base font-semibold text-white">Registrar / Editar Niño</h2>
+            <button id="btn-nino-reset" type="button" class="text-xs text-slate-400 hover:text-white">Limpiar</button>
+          </div>
+          <form id="nino-form" class="space-y-3 text-sm">
+            <input type="hidden" id="nino-id" />
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Nombre Completo</label>
+              <input id="nino-nombre" required placeholder="Ej. Sofía Ramírez" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white focus:border-red-500 outline-none" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">País</label>
+                <input id="nino-pais" required placeholder="Colombia" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Ciudad</label>
+                <input id="nino-ciudad" required placeholder="Bogotá" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white outline-none" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Zona Horaria</label>
+                <input id="nino-tz" required value="America/Bogota" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">GPS (vacío = sin chimenea)</label>
+                <input id="nino-gps" placeholder="4.7110, -74.0721" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white outline-none" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Comportamiento</label>
+                <select id="nino-comp" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white outline-none">
+                  <option value="Nice">Nice</option>
+                  <option value="Naughty">Naughty</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Prioridad (1-10)</label>
+                <input id="nino-prio" type="number" min="1" max="10" value="9" required class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white outline-none" />
+              </div>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold transition">
+              Guardar Niño en MySQL
+            </button>
+          </form>
+          <div id="crud-feedback" class="hidden mt-3 p-3 rounded-xl text-xs"></div>
+        </div>
+
+        <!-- Tabla Niños -->
+        <div class="lg:col-span-8 glass-card rounded-2xl p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <h2 class="text-base font-semibold text-white">Directorio de Niños (`ninos`)</h2>
+            <div class="flex gap-2">
+              <input id="nino-search" placeholder="Buscar nombre, ciudad o país..." class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white outline-none" />
+              <select id="nino-filter-comp" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white outline-none">
+                <option value="">Todos</option>
+                <option value="Nice">Nice</option>
+                <option value="Naughty">Naughty</option>
+              </select>
+              <button id="btn-nino-search" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-white">Buscar</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-96">
+            <table class="w-full text-left text-xs">
+              <thead class="text-slate-400 border-b border-slate-700 sticky top-0 bg-[#101b2d]">
+                <tr>
+                  <th class="py-2 pr-2">ID</th>
+                  <th class="py-2 px-2">Nombre (Raw → TRIM/UPPER)</th>
+                  <th class="py-2 px-2">Ubicación</th>
+                  <th class="py-2 px-2">GPS</th>
+                  <th class="py-2 px-2">Estado</th>
+                  <th class="py-2 pl-2 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="ninos-table-body" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- CRUD Inventario de Regalos -->
+      <div class="glass-card rounded-2xl p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-white">Inventario de Regalos (`regalos`)</h2>
+            <p class="text-xs text-slate-400">Edita stock o estado de empaque en caliente y verifica el impacto en tiempo real.</p>
+          </div>
+          <div class="flex gap-2">
+            <input id="regalo-search" placeholder="Buscar juguete o categoría..." class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white outline-none" />
+            <button id="btn-regalo-search" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-white">Buscar</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-80">
+          <table class="w-full text-left text-xs">
+            <thead class="text-slate-400 border-b border-slate-700 sticky top-0 bg-[#101b2d]">
+              <tr>
+                <th class="py-2 pr-2">ID</th>
+                <th class="py-2 px-2">Juguete</th>
+                <th class="py-2 px-2">Categoría</th>
+                <th class="py-2 px-2">Taller Origen</th>
+                <th class="py-2 px-2">Stock</th>
+                <th class="py-2 px-2">Estado Empaque</th>
+                <th class="py-2 pl-2 text-right">Actualizar</th>
+              </tr>
+            </thead>
+            <tbody id="regalos-table-body" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SIMULADOR ACID -->
+    <section id="tab-simulator" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 space-y-4">
+          <div>
+            <h2 class="text-lg font-semibold text-white">Simulador Transaccional ACID</h2>
+            <p class="text-xs text-slate-400 mt-1">
+              Ejecuta una transacción real en MySQL con bloqueo <code>FOR UPDATE</code>, <code>SAVEPOINT regalo_depositado</code> y control de duplicidad.
+            </p>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-300 mb-1.5 font-medium">Seleccionar Paquete en Trineo (`carga_id`)</label>
+            <select id="sim-package-select" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white outline-none"></select>
+          </div>
+
+          <div id="sim-package-card" class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-700/80 text-xs space-y-1.5"></div>
+
+          <label class="flex items-start gap-3 p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/30 cursor-pointer">
+            <input id="sim-mascota-toggle" type="checkbox" class="mt-0.5 w-4 h-4 accent-amber-500" />
+            <div>
+              <div class="text-sm font-medium text-amber-200">¿Despertó la mascota o sonó alarma?</div>
+              <div class="text-xs text-amber-300/80">
+                Si se activa, MySQL ejecutará <code>ROLLBACK TO SAVEPOINT regalo_depositado</code>, revertirá el descuento de stock y marcará reintento.
+              </div>
+            </div>
+          </label>
+
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <button id="btn-run-acid" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white text-sm font-semibold shadow-lg shadow-red-950/50 transition">
+              ⚡ Ejecutar Entrega Transaccional
+            </button>
+            <button id="btn-requeue-acid" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-600 transition">
+              ↻ Pasar a Reintento
+            </button>
+          </div>
+
+          <div id="sim-result-banner" class="hidden p-3.5 rounded-xl text-xs"></div>
+        </div>
+
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-base font-semibold text-white">Bitácora SQL en Tiempo Real</h3>
+            <span class="text-xs text-sky-300 font-mono">InnoDB · READ/WRITE LOCK</span>
+          </div>
+          <div id="sim-sql-log" class="sql-box rounded-xl p-4 flex-1 min-h-[340px] max-h-[480px] overflow-y-auto space-y-2.5 text-xs">
+            <div class="text-slate-500">Selecciona un paquete y pulsa "Ejecutar Entrega Transaccional" para observar cada sentencia SQL ejecutada en MySQL...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ALERTA DE EMERGENCIA -->
+    <section id="tab-emergency" class="tab-panel hidden space-y-6">
+      <div class="glass-card rounded-2xl p-5">
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div class="space-y-1">
+            <h2 class="text-lg font-semibold text-white">🚨 Alerta de Emergencia de Santa (Parámetro en Vivo)</h2>
+            <p class="text-xs text-slate-400">
+              Top 5 de ciudades con mayor cantidad de entregas pendientes para niños <strong>'Nice'</strong>, ordenadas por prioridad de comportamiento, incluyendo regalo, taller de origen y reemplazo de observaciones nulas.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Zona Horaria</label>
+              <select id="emg-zona" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+                <option value="">Todas las zonas</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">País</label>
+              <select id="emg-pais" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+                <option value="">Todos los países</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Prioridad Mínima (<span id="emg-prio-val">6</span>)</label>
+              <input id="emg-prio" type="range" min="1" max="10" value="6" class="w-full accent-red-500" />
+            </div>
+            <button id="btn-run-emergency" class="py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition">
+              🚨 Ejecutar Alerta de Emergencia
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top 5 Ciudades Resumen -->
+      <div id="emg-top-cities" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"></div>
+
+      <!-- Tabla + SQL -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-3">Detalle de Entregas Críticas en el Top 5</h3>
+          <div class="overflow-x-auto max-h-[420px]">
+            <table class="w-full text-left text-xs">
+              <thead class="text-slate-400 border-b border-slate-700 sticky top-0 bg-[#101b2d]">
+                <tr>
+                  <th class="py-2 pr-2">Ciudad</th>
+                  <th class="py-2 px-2">Prio</th>
+                  <th class="py-2 px-2">Regalo</th>
+                  <th class="py-2 px-2">Taller Origen</th>
+                  <th class="py-2 pl-2">Observaciones (`COALESCE`)</th>
+                </tr>
+              </thead>
+              <tbody id="emg-table-body" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5">
+          <h3 class="text-sm font-semibold text-white mb-3">Sentencia SQL Ejecutada</h3>
+          <pre id="emg-sql-box" class="sql-box rounded-xl p-3.5 text-[11px] leading-relaxed text-sky-200 overflow-x-auto max-h-[420px]"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: CONSULTAS DE SANTA -->
+    <section id="tab-queries" class="tab-panel hidden space-y-6">
+      <div class="glass-card rounded-2xl p-5">
+        <h2 class="text-base font-semibold text-white mb-3">Ejecutor de Consultas Estratégicas (`03_queries_santa.sql`)</h2>
+        <div class="flex flex-wrap gap-2">
+          <button data-q="q1" class="q-btn px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-red-600/80 text-xs font-medium text-white transition">1. Producción por Taller (JOIN + HAVING)</button>
+          <button data-q="q2" class="q-btn px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-red-600/80 text-xs font-medium text-white transition">2. Limpieza y Nulos (UPPER/TRIM + COALESCE)</button>
+          <button data-q="q3" class="q-btn px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-red-600/80 text-xs font-medium text-white transition">3. Canales Sin Duplicados (UNION)</button>
+          <button data-q="q4" class="q-btn px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-red-600/80 text-xs font-medium text-white transition">4. Nice Sin Carga (Diferencia)</button>
+          <button data-q="q5" class="q-btn px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-red-600/80 text-xs font-medium text-white transition">5. Clasificación Trineo (CASE WHEN)</button>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-5 space-y-4">
+        <div id="q-title" class="text-sm font-semibold text-amber-300">Selecciona una consulta para ejecutarla en vivo contra MySQL</div>
+        <pre id="q-sql" class="sql-box rounded-xl p-3.5 text-xs text-sky-200 overflow-x-auto hidden"></pre>
+        <div class="overflow-x-auto max-h-[420px]">
+          <table id="q-table" class="w-full text-left text-xs"></table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

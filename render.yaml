@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: north-pole-operations-engine
+    runtime: node
+    plan: free
+    rootDir: web_app
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DB_SSL
+        value: "true"
+      - key: AUTO_INIT_DB
+        value: "true"
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        sync: false

@@ -1,0 +1,17 @@
+{
+  "name": "north-pole-operations-engine",
+  "version": "1.0.0",
+  "description": "North Pole Operations Engine - Full-Stack MySQL 3FN & ACID Control Center",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "init-db": "node init_db.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mysql2": "^3.12.0"
+  }
+}
